@@ -35,6 +35,7 @@ jobs:
           taps="$(brew --repository)/Library/Taps/fastsnowy"
           mkdir -p "$taps"
           ln -sfn "$GITHUB_WORKSPACE" "$taps/homebrew-tap"
+          brew trust --cask fastsnowy/tap/marin
           brew audit --cask --strict fastsnowy/tap/marin
           brew install --cask fastsnowy/tap/marin
           test -x /Applications/marin.app/Contents/MacOS/marin
