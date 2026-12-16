@@ -1,0 +1,56 @@
+name: update
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Update cask to the latest marin release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./update.sh
+
+      - name: Audit and install cask
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+          taps="$(brew --repository)/Library/Taps/fastsnowy"
+          mkdir -p "$taps"
+          ln -sfn "$GITHUB_WORKSPACE" "$taps/homebrew-tap"
+          brew audit --cask --strict fastsnowy/tap/marin
+          brew install --cask fastsnowy/tap/marin
+          test -x /Applications/marin.app/Contents/MacOS/marin
+          if xattr -p com.apple.quarantine /Applications/marin.app 2>/dev/null; then
+            echo "::error::marin.app is still quarantined"
+            exit 1
+          fi
+          brew uninstall --cask --zap fastsnowy/tap/marin
+
+      - name: Commit
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          git diff --quiet && exit 0
+          version=$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/marin.rb)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "marin ${version}"
+          git push
