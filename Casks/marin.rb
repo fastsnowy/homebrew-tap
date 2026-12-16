@@ -9,13 +9,13 @@ cask "marin" do
 
   auto_updates true
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "marin.app"
 
   # The app is ad-hoc signed and not notarized, so Gatekeeper blocks it while quarantined.
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/marin.app"]
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/marin.app"]
   end
 
   zap trash: "~/Library/Application Support/marin"
