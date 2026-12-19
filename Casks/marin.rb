@@ -1,6 +1,6 @@
 cask "marin" do
-  version "0.2.0"
-  sha256 "76f4728baada9742a2534f2cceca5dcf16a686a72eb9fd361ec6624574386ed5"
+  version "0.2.1"
+  sha256 "fb13bdc5a3e794b7377df29843feb5c1d61699b59ada24c2a5a158074b5a5a8d"
 
   url "https://github.com/fastsnowy/marin/releases/download/v#{version}/marin-v#{version}-macos-arm64.dmg"
   name "Marin"
