@@ -9,23 +9,52 @@ on:
   pull_request:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: update
-  cancel-in-progress: false
+  contents: read
 
 jobs:
+  # Runs on Linux: GitHub often cancels arm64 macOS jobs for lack of capacity
+  # (actions/runner-images#15291), which must not hold back a cask update.
   update:
-    runs-on: macos-latest
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: update
+      cancel-in-progress: false
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Update cask to the latest marin release
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./update.sh
+
+      - name: Commit
+        id: commit
+        run: |
+          set -euo pipefail
+          git diff --quiet && exit 0
+          version=$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/marin.rb)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "marin ${version}"
+          git push
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # GITHUB_TOKEN pushes start no workflow, so a new cask commit is checked in the same run.
+  check:
+    needs: update
+    if: >-
+      !cancelled() && needs.update.result != 'failure' &&
+      (needs.update.outputs.sha != '' || github.event_name == 'push' || github.event_name == 'pull_request')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.update.outputs.sha }}
 
       - name: Audit and install cask
         env:
@@ -45,14 +74,3 @@ jobs:
             exit 1
           fi
           brew uninstall --cask --zap fastsnowy/tap/marin
-
-      - name: Commit
-        if: github.event_name != 'pull_request'
-        run: |
-          set -euo pipefail
-          git diff --quiet && exit 0
-          version=$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/marin.rb)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "marin ${version}"
-          git push
